@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Refund Agent</title>
+<style>
+:root{--bg:#F7F7FB;--panel:#FFFFFF;--fg:#1F2330;--muted:#6B7080;--line:#E3E4EC;--accent:#534AB7;--ok:#0F7B4F;--warn:#B45309;--no:#B42318;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#121318;--panel:#1B1D24;--fg:#ECEAE3;--muted:#A0A3AE;--line:#2C2F3A;--accent:#A99FF5;--ok:#5FD39A;--warn:#F5B942;--no:#F49A90;color-scheme:dark}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+header{padding:14px max(16px,env(safe-area-inset-left));border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}
+header b{font-size:17px}header span{color:var(--muted);font-size:13px}
+main{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:16px;padding:16px max(16px,env(safe-area-inset-left));max-width:1200px;margin:0 auto}
+@media(max-width:860px){main{grid-template-columns:1fr}}
+section{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;min-width:0}
+h2{font-size:15px;margin:0 0 8px}
+.msgs{height:46vh;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:4px}
+.m{max-width:85%;padding:8px 11px;border-radius:12px;white-space:pre-wrap}
+.m.u{align-self:flex-end;background:var(--accent);color:#fff}.m.a{align-self:flex-start;background:var(--bg);border:1px solid var(--line)}
+.m.s{align-self:center;font-size:12px;color:var(--muted)}
+form{display:flex;gap:8px;margin-top:8px}textarea{flex:1;min-width:0;resize:vertical;font:inherit;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}
+button{font:inherit;border:1px solid var(--line);background:var(--bg);color:var(--fg);border-radius:8px;padding:7px 12px;cursor:pointer}
+button.p{background:var(--accent);border-color:var(--accent);color:#fff}button:disabled{opacity:.5;cursor:default}
+select{font:inherit;padding:6px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg);max-width:100%}
+.steps{list-style:none;padding:0;margin:8px 0 0;font-size:13px}.steps li{padding:3px 0;border-top:1px dashed var(--line)}.steps b{color:var(--accent)}
+.ap{border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:10px}.ap pre{white-space:pre-wrap;font-size:12px;color:var(--muted);max-height:160px;overflow:auto;margin:6px 0}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.g{color:var(--muted);font-size:13px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.chips button{font-size:12px;padding:4px 8px}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.3.1/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/htm@3.1.1/dist/htm.umd.js"></script>
+<script>
+const {useState,useEffect,useRef}=React;const html=htm.bind(React.createElement);
+const STEP={input_guardrails:'2 · Input guardrails',router:'3 · Routing',agent:'4 · Agent',evaluator:'5 · Evaluator',output_guardrails:'6 · Output guardrails',human:'7 · Human'};
+const SAMPLES=c=>[`My order ${c.order_id} arrived broken, I was charged twice, and I want my money back. Also, what is your return policy for electronics?`,
+  `I was charged twice for order ${c.order_id}. Please fix this.`,`Order ${c.order_id} arrived broken today. What can you do?`,'How long does a refund take to reach my card?'];
+
+async function sse(url,body,on){const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const rd=r.body.getReader(),dec=new TextDecoder();let buf='';
+  for(;;){const {value,done}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;
+    while((i=buf.indexOf('\n\n'))>=0){const chunk=buf.slice(0,i);buf=buf.slice(i+2);let ev='message',data='';
+      chunk.split(/\r?\n/).forEach(l=>{if(l.startsWith('event:'))ev=l.slice(6).trim();else if(l.startsWith('data:'))data+=l.slice(5).trim()});
+      if(data)on(ev,JSON.parse(data))}}}
+
+function Chat({customers,onChange}){
+  const [cid,setCid]=useState('');const [msgs,setMsgs]=useState([]);const [steps,setSteps]=useState([]);const [txt,setTxt]=useState('');const [busy,setBusy]=useState(false);const [thread,setThread]=useState(null);
+  const box=useRef(null);useEffect(()=>{if(!cid&&customers.length)setCid(customers[0].id)},[customers]);
+  useEffect(()=>{box.current&&(box.current.scrollTop=1e9)},[msgs]);
+  const c=customers.find(x=>x.id===cid)||{};
+  async function send(e){e&&e.preventDefault();if(!txt.trim()||busy)return;const t=txt;setTxt('');setBusy(true);setSteps([]);setMsgs(m=>[...m,{k:'u',t}]);
+    try{await sse('/api/chat',{customer_id:cid,message:t,thread_id:thread},(ev,d)=>{
+      if(ev==='thread')setThread(d.thread_id);
+      if(ev==='step')setSteps(s=>[...s,d]);
+      if(ev==='result'){if(d.status==='awaiting_approval')setMsgs(m=>[...m,{k:'s',t:`Waiting for a support lead to approve a refund (approval #${d.approval_id}).`}]);
+        else setMsgs(m=>[...m,{k:'a',t:d.reply||'(no reply)'}]);onChange()}})}
+    catch(err){setMsgs(m=>[...m,{k:'s',t:'Error: '+err.message}])}setBusy(false)}
+  return html`<section><h2>Customer chat</h2>
+    <div class="row"><select value=${cid} onChange=${e=>{setCid(e.target.value);setMsgs([]);setThread(null);setSteps([])}}>
+      ${customers.map(x=>html`<option value=${x.id}>${x.id} · ${x.order_id} · ${x.item} (₹${x.amount})</option>`)}</select>
+      <button onClick=${()=>{setMsgs([]);setThread(null);setSteps([])}}>New case</button></div>
+    <div class="chips">${c.order_id&&SAMPLES(c).map(s=>html`<button onClick=${()=>setTxt(s)}>${s.slice(0,42)}…</button>`)}</div>
+    <div class="msgs" ref=${box}>${msgs.map((m,i)=>html`<div key=${i} class=${'m '+m.k}>${m.t}</div>`)}</div>
+    <form onSubmit=${send}><textarea rows="2" value=${txt} onInput=${e=>setTxt(e.target.value)} placeholder="Type as the customer…"></textarea><button class="p" disabled=${busy}>${busy?'…':'Send'}</button></form>
+    <ul class="steps">${steps.map((s,i)=>html`<li key=${i}><b>${STEP[s.node]||s.node}</b> · ${s.summary}</li>`)}</ul></section>`}
+
+function Approvals({tick,onChange}){
+  const [rows,setRows]=useState([]);const [res,setRes]=useState({});
+  const load=()=>fetch('/api/approvals').then(r=>r.json()).then(setRows);useEffect(()=>{load()},[tick]);
+  async function decide(id,approved){const r=await fetch('/api/approvals/'+id,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({approved,note:approved?'Evidence checked':'Not a duplicate'})}).then(r=>r.json());setRes(x=>({...x,[id]:r}));load();onChange()}
+  return html`<section><h2>Approval queue <span class="g">(support lead)</span></h2>
+    ${!rows.length&&html`<p class="g">Nothing waiting. Refunds above ₹5,000 appear here.</p>`}
+    ${rows.map(a=>html`<div class="ap" key=${a.id}><b>#${a.id}</b> · ${a.customer_id} · ${a.action.tool} ₹${a.action.args.amount} on ${a.action.args.payment_id}
+      <pre>${a.evidence}</pre><div class="row"><button class="p" onClick=${()=>decide(a.id,true)}>Approve</button><button onClick=${()=>decide(a.id,false)}>Reject</button></div></div>`)}
+    ${Object.entries(res).map(([id,r])=>html`<div class="ap" key=${'r'+id}><b>#${id} resumed</b><div class="g">Reply sent to the customer:</div>${r.reply}</div>`)}</section>`}
+
+function App(){const [customers,setC]=useState([]);const [tick,setTick]=useState(0);useEffect(()=>{fetch('/api/customers').then(r=>r.json()).then(setC)},[]);
+  return html`<header><b>Refund agent</b><span>T → Input guardrails → Routing → Agent ⇄ Evaluator → Output guardrails → Human</span></header>
+    <main><${Chat} customers=${customers} onChange=${()=>setTick(t=>t+1)}/><${Approvals} tick=${tick} onChange=${()=>setTick(t=>t+1)}/></main>`}
+ReactDOM.createRoot(document.getElementById('root')).render(html`<${App}/>`);
+</script>
+</body>
+</html>
