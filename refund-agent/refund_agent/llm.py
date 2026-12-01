@@ -16,8 +16,12 @@ _client = None
 def client():
     global _client
     if _client is None:
-        import anthropic
-        _client = anthropic.AsyncAnthropic()  # reads ANTHROPIC_API_KEY from the environment
+        if config.MODEL_PROVIDER == "openai_compat":  # lifecycle stage 3 trial: same graph, another model
+            from .openai_compat import Client
+            _client = Client()
+        else:
+            import anthropic
+            _client = anthropic.AsyncAnthropic()  # reads ANTHROPIC_API_KEY from the environment
     return _client
 
 

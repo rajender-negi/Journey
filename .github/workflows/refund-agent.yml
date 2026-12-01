@@ -9,9 +9,18 @@ on:
   workflow_dispatch:
     inputs:
       run_evals:
-        description: "Run the real-model evals (needs the ANTHROPIC_API_KEY secret)"
+        description: "Run the real-model evals"
         type: boolean
         default: false
+      provider:
+        description: "anthropic (secret ANTHROPIC_API_KEY) or gemini (free tier, secret GEMINI_API_KEY)"
+        type: choice
+        options: [gemini, anthropic]
+        default: gemini
+      k:
+        description: "Attempts per case (pass^k)"
+        type: string
+        default: "1"
 
 permissions:
   contents: read
@@ -60,7 +69,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && inputs.run_evals
     needs: test
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       max-parallel: 1
@@ -82,6 +91,11 @@ jobs:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/refund
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
       TOOLS_SOURCE: ${{ matrix.tools_source }}
+      MODEL_PROVIDER: ${{ inputs.provider == 'gemini' && 'openai_compat' || 'anthropic' }}
+      OPENAI_COMPAT_BASE_URL: https://generativelanguage.googleapis.com/v1beta/openai/
+      OPENAI_COMPAT_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      MODEL_MAIN: ${{ inputs.provider == 'gemini' && vars.GEMINI_MODEL_MAIN || 'claude-opus-5-5' }}
+      MODEL_SMALL: ${{ inputs.provider == 'gemini' && vars.GEMINI_MODEL_SMALL || 'claude-haiku-5-5' }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
@@ -91,9 +105,9 @@ jobs:
           python-version: "3.12"
       - run: pip install -r requirements.txt
       - run: python -m refund_agent.seed
-      - run: python -m evals.run_evals --k 3 --out results/04-tools-${{ matrix.tools_source }}.json
+      - run: python -m evals.run_evals --k ${{ inputs.k }} --out results/${{ inputs.provider }}-04-tools-${{ matrix.tools_source }}.json
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
-          name: eval-report-${{ matrix.tools_source }}
-          path: refund-agent/results/04-tools-${{ matrix.tools_source }}.json
+          name: eval-report-${{ inputs.provider }}-${{ matrix.tools_source }}
+          path: refund-agent/results/${{ inputs.provider }}-04-tools-${{ matrix.tools_source }}.json

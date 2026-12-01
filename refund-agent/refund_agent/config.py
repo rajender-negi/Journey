@@ -9,6 +9,8 @@ def _f(name: str, default: float) -> float:
 DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/refund")
 
 # 1·5 Selecting your models: start with the most capable model, swap smaller ones in where evals still pass
+# "anthropic" (default) or "openai_compat" (any OpenAI-compatible endpoint, see openai_compat.py)
+MODEL_PROVIDER = os.getenv("MODEL_PROVIDER", "anthropic")
 MODEL_MAIN = os.getenv("MODEL_MAIN", "claude-opus-5-5")        # agent loop, evaluator
 MODEL_SMALL = os.getenv("MODEL_SMALL", "claude-haiku-5-5")     # input screens, routing fallback
 MAX_TOKENS = int(os.getenv("MAX_TOKENS", "2048"))
