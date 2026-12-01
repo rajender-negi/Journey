@@ -12,11 +12,17 @@ format to Chat Completions and back, and returns content blocks shaped like Clau
 import asyncio
 import json
 import os
+import uuid
 from types import SimpleNamespace
 
 import httpx
 
 RETRIES = int(os.getenv("OPENAI_COMPAT_RETRIES", "6"))
+# Gemini 3 models return a thought signature on function calls and require it back in the next request
+# (extra_content.google.thought_signature). We keep it per tool-call id; history without one gets Google's
+# documented placeholder so older turns stay valid.
+_EXTRA: dict[str, dict] = {}
+SKIP_SIG = {"google": {"thought_signature": "skip_thought_signature_validator"}}
 
 
 class Block(SimpleNamespace):
@@ -28,6 +34,10 @@ def _text(content) -> str:
     if isinstance(content, str):
         return content
     return "".join(b.get("text", "") for b in content if b.get("type") == "text")
+
+
+def _gemini() -> bool:
+    return "googleapis.com" in os.getenv("OPENAI_COMPAT_BASE_URL", "")
 
 
 def clean_schema(s):
@@ -51,6 +61,10 @@ def to_openai(system, messages: list[dict], tools: list[dict] | None) -> tuple[l
             blocks = c if isinstance(c, list) else [{"type": "text", "text": c}]
             calls = [{"id": b["id"], "type": "function", "function": {"name": b["name"], "arguments": json.dumps(b.get("input") or {})}}
                      for b in blocks if b.get("type") == "tool_use"]
+            for i, call in enumerate(calls):
+                extra = _EXTRA.get(call["id"]) or (SKIP_SIG if i == 0 and _gemini() else None)
+                if extra:
+                    call["extra_content"] = extra
             msg = {"role": "assistant", "content": _text(blocks) or None}
             if calls:
                 msg["tool_calls"] = calls
@@ -85,7 +99,10 @@ def from_openai(data: dict):
             args = json.loads(f.get("arguments") or "{}")
         except json.JSONDecodeError:
             args = {}
-        blocks.append(Block(type="tool_use", id=tc.get("id") or f"call_{i}", name=f.get("name"), input=args))
+        cid = tc.get("id") or f"call_{uuid.uuid4().hex[:12]}"
+        if tc.get("extra_content"):
+            _EXTRA[cid] = tc["extra_content"]
+        blocks.append(Block(type="tool_use", id=cid, name=f.get("name"), input=args))
     u = data.get("usage") or {}
     stop = "tool_use" if msg.get("tool_calls") else ("max_tokens" if ch.get("finish_reason") == "length" else "end_turn")
     return SimpleNamespace(content=blocks, stop_reason=stop,

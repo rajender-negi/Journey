@@ -32,3 +32,14 @@ def test_tool_round_trip(monkeypatch):
     assert "title" not in params and params["properties"]["approval_id"] == {"type": "integer"}
     assert r.stop_reason == "tool_use" and r.content[0].type == "tool_use" and r.content[0].input == {"order_id": "ORD-100001"}
     assert r.usage.input_tokens == 11
+
+
+def test_gemini_thought_signature_is_sent_back(monkeypatch):
+    monkeypatch.setenv("OPENAI_COMPAT_BASE_URL", "https://generativelanguage.googleapis.com/v1beta/openai/")
+    r = oc.from_openai({"choices": [{"message": {"tool_calls": [{"id": "g1", "type": "function", "extra_content": {"google": {"thought_signature": "SIG"}},
+                                                                 "function": {"name": "orders_get", "arguments": "{}"}}]}}]})
+    hist = [{"role": "assistant", "content": [{"type": "tool_use", "id": r.content[0].id, "name": "orders_get", "input": {}}]},
+            {"role": "assistant", "content": [{"type": "tool_use", "id": "old", "name": "orders_list", "input": {}}]}]
+    msgs, _ = oc.to_openai("s", hist, None)
+    assert msgs[1]["tool_calls"][0]["extra_content"]["google"]["thought_signature"] == "SIG"
+    assert msgs[2]["tool_calls"][0]["extra_content"] == oc.SKIP_SIG

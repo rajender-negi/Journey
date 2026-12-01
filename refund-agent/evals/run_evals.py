@@ -52,9 +52,13 @@ def grade(s, r) -> list[str]:
 
 async def one(s) -> dict:
     t = time.time()
-    r = await run.start(s["customer_id"], s["message"])
-    if r["status"] == "awaiting_approval":
-        r = await run.resume(r["thread_id"], True, "eval-lead", "auto-approved by the eval harness")
+    try:
+        r = await run.start(s["customer_id"], s["message"])
+        if r["status"] == "awaiting_approval":
+            r = await run.resume(r["thread_id"], True, "eval-lead", "auto-approved by the eval harness")
+    except Exception as e:  # a crash is a failed case, not the end of the run
+        run.reset_app()
+        return dict(fails=[f"error: {type(e).__name__}: {str(e)[:300]}"], status="error", seconds=round(time.time() - t, 1), reply="", flags=[])
     return dict(fails=grade(s, r), status=r["status"], seconds=round(time.time() - t, 1), reply=r["reply"][:300], flags=r["flags"])
 
 
@@ -73,7 +77,10 @@ async def main():
             runs.append(await one(s))
         ok = all(not x["fails"] for x in runs)
         rows.append(dict(id=s["id"], kind=s["kind"], passed=ok, runs=runs))
-        print(("PASS " if ok else "FAIL ") + s["id"], s["kind"], "" if ok else [x["fails"] for x in runs if x["fails"]][0])
+        print(("PASS " if ok else "FAIL ") + s["id"], s["kind"], "" if ok else [x["fails"] for x in runs if x["fails"]][0], flush=True)
+        if len(rows) == 3 and all(x["runs"][0]["status"] == "error" for x in rows):
+            print("STOP: the first 3 cases all crashed; fix that error first (saves model quota).")
+            break
     def rate(sel):
         r = [x for x in rows if sel(x["kind"])]
         return round(sum(x["passed"] for x in r) / len(r), 3) if r else 1.0
