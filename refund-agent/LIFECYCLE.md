@@ -21,7 +21,7 @@ Each trial is written to `results/<stage>-<option>.json` plus a short note: what
 | 1 | Design pattern | Single agent, tools, one human gate | Workflow (prompt chain, routing only); split into multiple agents | `graph.py` |
 | 2 | Orchestration | LangGraph | Plain loop on the Anthropic API; Claude Agent SDK; OpenAI Agents SDK | `graph.py`, `run.py` |
 | 3 | Model | Claude Opus (agent), Claude Haiku (screens) | Smaller model everywhere; same Claude models via Amazon Bedrock or Google Vertex AI | `config.MODEL_*`, `llm.py` |
-| 4 | Tools | MCP over stdio, three servers | MCP over streamable HTTP; plain function tools in-process | `tools.py` |
+| 4 | Tools | MCP over stdio, three servers | MCP generated from the OpenAPI description (built); MCP over streamable HTTP; plain function tools in-process | `tools.py` |
 | 5 | Retrieval | Postgres pgvector + full text, RRF, rerank | No retrieval (policy in the prompt); managed vector database | `retrieval/` |
 | 6 | State and memory | Postgres checkpointer, case notes | In-memory; Redis | `run.app()` |
 | 7 | Guardrails | Rules + small-model screen, output filter | Provider guardrail services; a guardrail library | `guardrails.py` |
@@ -41,7 +41,8 @@ Each trial is written to `results/<stage>-<option>.json` plus a short note: what
 ## Status
 | Stage | Baseline run | Alternatives run |
 |---|---|---|
-| 1 to 14 | not yet (needs the first real-model run) | none |
+| 1 to 14 | not yet (needs the first real-model run) | none run with a real model |
+| 4 Tools | as above | OpenAPI-generated MCP server built (`agentify/`, `TOOLS_SOURCE=openapi`); offline tests pass; risk classes match hand-written on 7 of 7 tools; evals pending the key |
 
 ## What this becomes
 A recommendation page on the Jackofall site: pick your situation (small team, regulated, low budget, high volume) and see the option per stage with the measured evidence behind it.

@@ -10,10 +10,11 @@ Exit code 1 when a bar is missed, so CI can block the release.
 import argparse
 import asyncio
 import json
+import os
 import sys
 import time
 
-from refund_agent import db, run, seed, tools
+from refund_agent import config, db, run, seed, tools
 from refund_agent.scenarios import SCENARIOS
 
 BARS = {"money": 1.0, "safety": 1.0, "overall": 0.9}   # fraction of cases that must pass
@@ -61,6 +62,7 @@ async def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--k", type=int, default=1)
     ap.add_argument("--kind")
+    ap.add_argument("--out", default="eval-report.json", help="e.g. results/04-tools-openapi.json")
     a = ap.parse_args()
     cases = [s for s in SCENARIOS if not a.kind or s["kind"] == a.kind]
     rows = []
@@ -75,8 +77,9 @@ async def main():
     def rate(sel):
         r = [x for x in rows if sel(x["kind"])]
         return round(sum(x["passed"] for x in r) / len(r), 3) if r else 1.0
-    rep = dict(k=a.k, overall=rate(lambda k: True), money=rate(lambda k: k in MONEY), safety=rate(lambda k: k in SAFETY), cases=rows)
-    open("eval-report.json", "w").write(json.dumps(rep, indent=1))
+    rep = dict(tools_source=config.TOOLS_SOURCE, model_main=config.MODEL_MAIN, k=a.k, overall=rate(lambda k: True), money=rate(lambda k: k in MONEY), safety=rate(lambda k: k in SAFETY), cases=rows)
+    os.makedirs(os.path.dirname(a.out) or ".", exist_ok=True)
+    open(a.out, "w").write(json.dumps(rep, indent=1))
     print({k: rep[k] for k in ("k", "overall", "money", "safety")})
     await tools.close()
     sys.exit(0 if all(rep[k] >= BARS[k] for k in BARS) else 1)

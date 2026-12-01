@@ -32,5 +32,8 @@ RERANK_MODEL = os.getenv("RERANK_MODEL", "rerank-2.5")
 RETRIEVE_CANDIDATES = int(os.getenv("RETRIEVE_CANDIDATES", "50"))
 RERANK_TOP = int(os.getenv("RERANK_TOP", "5"))
 
+# Lifecycle stage 4 (tools): "mcp" hand-written servers, "openapi" generated from agentify/openapi.json
+TOOLS_SOURCE = os.getenv("TOOLS_SOURCE", "mcp")
+
 ACTION_TOOLS = {"refund_issue", "replacement_create"}   # change the world: guarded
 FINAL_TOOL = "submit_resolution"                         # the final-output tool ends the loop

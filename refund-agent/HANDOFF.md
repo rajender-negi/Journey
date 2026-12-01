@@ -41,13 +41,19 @@ Flow: intake (stack, API specs) then read-only discovery (system map) then "agen
 - Render free web service sleeps after 15 min; Render free Postgres expires after 30 days. Neon free: 1 GB, scale-to-zero after 5 min. Render paid app from $7 a month; Neon Launch can disable scale-to-zero (example from $15 a month). Supabase free projects pause after about a week of inactivity. Oracle cut its free ARM allowance in June 2026. Fly.io has no free tier.
 - Public chat has no customer login: keep the spend limit low and add login, rate limits and a daily cap before sharing a live link.
 
+## Session 2 (1 Dec 2026)
+- Built the OpenAPI-to-MCP "agentify" experiment (README, "Agentify experiment"). 20 offline tests pass with `TOOLS_SOURCE=mcp` and `openapi`; CI runs both. Evals take `--out results/<stage>-<option>.json`.
+- Generated risk classes matched the hand-written annotations on all 7 tools (inference: method + money field/word; `x-risk` overrides). Weak spot to test with the real model: terse client descriptions vs agent-tuned ones.
+- Sandbox Postgres was rebuilt (initdb, pgvector via apt `postgresql-16-pgvector`, db `refund`, extension `vector`).
+- Jackofall access decided: whole site private, Google sign-in via Cloudflare Access, allow only the user's email. User does the setup (nameservers to Cloudflare, Google OAuth client, Access app + policy). Open: make the Jackofall repo private and move hosting to Cloudflare Pages. Later public sign-up: Amazon Cognito with Google federation.
+
 ## Next steps (suggested order)
-1. User adds API key and token, runs the baseline evals; send the output.
+1. User adds API key and token, runs the baseline evals (`--out results/04-tools-mcp.json`) and the OpenAPI run (`TOOLS_SOURCE=openapi ... --out results/04-tools-openapi.json`); send both outputs.
 2. Tune prompts against failures; save baseline in `results/`.
-3. Build the Agent page for jackofall.live (recorded replay + lifecycle table).
+3. Build the Agent page for jackofall.live (recorded replay + lifecycle table), after the Cloudflare Access gate is live.
 4. Cheap lifecycle trials: smaller model, no retrieval, plain loop vs LangGraph.
-5. OpenAPI-to-MCP "agentify" experiment.
-6. Analytics decision for the site.
+5. Agentify follow-ups: risk report as a reviewable artifact; route the approval gate by risk class instead of the tool name `refund_issue`.
+6. Analytics decision for the site (Cloudflare Web Analytics fits now that DNS moves to Cloudflare).
 
 ## Resume prompt (paste into a new chat)
 "Read refund-agent/HANDOFF.md and refund-agent/LIFECYCLE.md in the Journey repo (branch refund-agent-wip, rajender-negi/Journey). Continue from Next steps. Follow the working style in the handoff."

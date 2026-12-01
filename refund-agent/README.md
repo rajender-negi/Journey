@@ -51,6 +51,16 @@ python -m evals.run_evals --k 3           # real model, 50 cases, pass^k; exit 1
 ```
 The graders read the database (refund rows, replacement rows, approvals), not the model's words.
 
+## Agentify experiment (tools generated from OpenAPI)
+`refund_agent/agentify/` turns a client's OpenAPI description into one MCP server (lifecycle stage 4 trial):
+- `client_api.py`: stand-in client REST API with terse docs; caller identity in the `X-Customer-Id` header (stands in for a scoped OAuth token).
+- `openapi.json`: its exported description (`python -m refund_agent.agentify.export_spec`).
+- `generate.py`: operation to tool (operationId, summary, flattened parameters and body), risk class (read, write, money) mapped to MCP `ToolAnnotations`; `x-risk` Specification Extension overrides. `python -m refund_agent.agentify.generate refund_agent/agentify/openapi.json` prints the risk report.
+- `server.py`: generic MCP server over stdio that calls the API; fills the security scheme from the session, never from the model.
+- Switch: `TOOLS_SOURCE=openapi` (default `mcp`). Without `CLIENT_API_URL` the client API starts in-process.
+- Offline: 20 tests pass in both modes; generated risk classes match the hand-written annotations on all 7 tools.
+- Real comparison: `python -m evals.run_evals --k 3 --out results/04-tools-mcp.json`, then `TOOLS_SOURCE=openapi python -m evals.run_evals --k 3 --out results/04-tools-openapi.json`.
+
 ## Trigger by event
 `POST /api/webhook/dispute {"order_id": "ORD-100001"}` with header `X-Admin-Token` starts a run without a customer message.
 

@@ -15,7 +15,10 @@ from mcp.client.stdio import StdioServerParameters, stdio_client
 from . import config
 from .telemetry import tool_span
 
-SERVERS = ("orders", "payments", "policy")
+# Lifecycle stage 4 seam. TOOLS_SOURCE=mcp: three hand-written MCP servers.
+# TOOLS_SOURCE=openapi: one server generated from the client API's OpenAPI description (agentify/).
+SERVERS = {"mcp": ("mcp_servers.orders", "mcp_servers.payments", "mcp_servers.policy"),
+           "openapi": ("agentify.server",)}[config.TOOLS_SOURCE]
 
 FINAL = {
     "name": config.FINAL_TOOL,
@@ -52,9 +55,12 @@ class Hub:
 
     async def _own(self):
         try:
+            if config.TOOLS_SOURCE == "openapi":
+                from .agentify.host import ensure_client_api
+                ensure_client_api()
             async with AsyncExitStack() as stack:
                 for name in SERVERS:
-                    p = StdioServerParameters(command=sys.executable, args=["-m", f"refund_agent.mcp_servers.{name}"], env=dict(os.environ),
+                    p = StdioServerParameters(command=sys.executable, args=["-m", f"refund_agent.{name}"], env=dict(os.environ),
                                               cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
                     r, w = await stack.enter_async_context(stdio_client(p))
                     s = await stack.enter_async_context(ClientSession(r, w))
