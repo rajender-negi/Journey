@@ -136,7 +136,9 @@ async def agent(s: State) -> dict:
             draft = args
             continue
         if name == "refund_issue" and float(args.get("amount", 0)) > config.AUTO_REFUND_LIMIT and not pending:
-            aid = db.one("INSERT INTO approvals(thread_id, customer_id, action, evidence) VALUES (%s,%s,%s,%s) RETURNING id",
+            dup = db.one("SELECT id FROM approvals WHERE customer_id = %s AND status = 'pending' AND action->'args'->>'payment_id' = %s",
+                         s["customer_id"], str(args.get("payment_id")))
+            aid = dup["id"] if dup else db.one("INSERT INTO approvals(thread_id, customer_id, action, evidence) VALUES (%s,%s,%s,%s) RETURNING id",
                          s.get("thread_id", ""), s["customer_id"], json.dumps({"tool": name, "args": args}),
                          "\n".join(evidence[-8:]))["id"]
             pending = {"tool_use_id": u["id"], "name": name, "args": args, "approval_id": aid}
