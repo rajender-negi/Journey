@@ -48,6 +48,13 @@ Flow: intake (stack, API specs) then read-only discovery (system map) then "agen
 - Jackofall login: dropped for now (user decision). Site stays public on GitHub Pages + GoDaddy; repo back to public.
 - Evals from the phone: `ANTHROPIC_API_KEY` as a Journey repo secret, merge branch `refund-agent-workflow` into main (adds the workflow so Run workflow shows), run it on `refund-agent-wip`; CI runs both tool sources.
 
+## Product direction (agreed 1 Dec 2026)
+- Generic agent builder parked (crowded: OpenAI AgentKit, Copilot Studio, Bedrock AgentCore, n8n, Zapier...).
+- Offer: "Share your app": jackofall shows its App city + Agentic city (lit = has it, red = has it with a gap, amber = recommended, dark = not used), a recommended design for the business type from official sources, then fixes as PRs a person approves. Works on agents from other builders too (code, exports, OTel spans, MCP tools/list, A2A Agent Card).
+- Sell the gap list + fixes + proof, not the picture. Nobody found showing agentic design as a 3D concept city; Cloudcraft does 3D cloud diagrams only.
+- First proof live: jackofall `agent-refund.html` (menu "Agent"), built from `tools/city3/refund_map.py` in the Jackofall repo. Update that map when the agent changes.
+- Next for the site: simplify the first screen (fewer buildings first, bigger rooms, one Play button, phone first).
+
 ## Next steps (suggested order)
 1. User adds API key and token, runs the baseline evals (`--out results/04-tools-mcp.json`) and the OpenAPI run (`TOOLS_SOURCE=openapi ... --out results/04-tools-openapi.json`); send both outputs.
 2. Tune prompts against failures; save baseline in `results/`.
