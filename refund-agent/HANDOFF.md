@@ -45,15 +45,16 @@ Flow: intake (stack, API specs) then read-only discovery (system map) then "agen
 - Built the OpenAPI-to-MCP "agentify" experiment (README, "Agentify experiment"). 20 offline tests pass with `TOOLS_SOURCE=mcp` and `openapi`; CI runs both. Evals take `--out results/<stage>-<option>.json`.
 - Generated risk classes matched the hand-written annotations on all 7 tools (inference: method + money field/word; `x-risk` overrides). Weak spot to test with the real model: terse client descriptions vs agent-tuned ones.
 - Sandbox Postgres was rebuilt (initdb, pgvector via apt `postgresql-16-pgvector`, db `refund`, extension `vector`).
-- Jackofall access decided: whole site private, Google sign-in via Cloudflare Access, allow only the user's email. User does the setup (nameservers to Cloudflare, Google OAuth client, Access app + policy). Open: make the Jackofall repo private and move hosting to Cloudflare Pages. Later public sign-up: Amazon Cognito with Google federation.
+- Jackofall login: dropped for now (user decision). Site stays public on GitHub Pages + GoDaddy; repo back to public.
+- Evals from the phone: `ANTHROPIC_API_KEY` as a Journey repo secret, merge branch `refund-agent-workflow` into main (adds the workflow so Run workflow shows), run it on `refund-agent-wip`; CI runs both tool sources.
 
 ## Next steps (suggested order)
 1. User adds API key and token, runs the baseline evals (`--out results/04-tools-mcp.json`) and the OpenAPI run (`TOOLS_SOURCE=openapi ... --out results/04-tools-openapi.json`); send both outputs.
 2. Tune prompts against failures; save baseline in `results/`.
-3. Build the Agent page for jackofall.live (recorded replay + lifecycle table), after the Cloudflare Access gate is live.
+3. Build the Agent page for jackofall.live (recorded replay + traceability table: atlas step, room, code, test).
 4. Cheap lifecycle trials: smaller model, no retrieval, plain loop vs LangGraph.
 5. Agentify follow-ups: risk report as a reviewable artifact; route the approval gate by risk class instead of the tool name `refund_issue`.
-6. Analytics decision for the site (Cloudflare Web Analytics fits now that DNS moves to Cloudflare).
+6. Analytics decision for the site.
 
 ## Resume prompt (paste into a new chat)
 "Read refund-agent/HANDOFF.md and refund-agent/LIFECYCLE.md in the Journey repo (branch refund-agent-wip, rajender-negi/Journey). Continue from Next steps. Follow the working style in the handoff."
