@@ -34,10 +34,11 @@ Trigger (chat, or a payment-dispute webhook)
 
 ## Run it locally
 ```bash
-cp .env.example .env          # put your ANTHROPIC_API_KEY in .env
+cp .env.example .env          # put your ANTHROPIC_API_KEY and a long random ADMIN_TOKEN in .env
 docker compose up --build     # Postgres + pgvector + the app (seeds 50 customers and the policy index)
 open http://localhost:8000
 ```
+Paste ADMIN_TOKEN into the approval panel to see and decide approvals (closed by default; a customer cannot approve their own refund).
 Try customer **C001** (small duplicate, refunded automatically) and **C011** (large, waits in the approval queue).
 
 Without Docker: start Postgres with pgvector, set `DATABASE_URL`, `pip install -r requirements.txt`,
@@ -51,7 +52,7 @@ python -m evals.run_evals --k 3           # real model, 50 cases, pass^k; exit 1
 The graders read the database (refund rows, replacement rows, approvals), not the model's words.
 
 ## Trigger by event
-`POST /api/webhook/dispute {"order_id": "ORD-100001"}` starts a run without a customer message.
+`POST /api/webhook/dispute {"order_id": "ORD-100001"}` with header `X-Admin-Token` starts a run without a customer message.
 
 ## Not in scope (on purpose)
 One agent, no multi-agent split: split only if the evals show tool overload or tangled instructions.

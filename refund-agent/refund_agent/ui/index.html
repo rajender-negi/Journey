@@ -69,10 +69,16 @@ function Chat({customers,onChange}){
 
 function Approvals({tick,onChange}){
   const [rows,setRows]=useState([]);const [res,setRes]=useState({});
-  const load=()=>fetch('/api/approvals').then(r=>r.json()).then(setRows);useEffect(()=>{load()},[tick]);
-  async function decide(id,approved){const r=await fetch('/api/approvals/'+id,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({approved,note:approved?'Evidence checked':'Not a duplicate'})}).then(r=>r.json());setRes(x=>({...x,[id]:r}));load();onChange()}
+  const [tok,setTok]=useState(()=>{try{return localStorage.getItem('leadToken')||''}catch(e){return ''}});const [err,setErr]=useState('');
+  const H={'Content-Type':'application/json','X-Admin-Token':tok};
+  const load=()=>{if(!tok){setRows([]);return}fetch('/api/approvals',{headers:H}).then(async r=>{if(!r.ok){setErr((await r.json()).detail||'Error');setRows([]);return}setErr('');setRows(await r.json())})};useEffect(()=>{load()},[tick,tok]);
+  const saveTok=v=>{setTok(v);try{localStorage.setItem('leadToken',v)}catch(e){}};
+  async function decide(id,approved){const r=await fetch('/api/approvals/'+id,{method:'POST',headers:H,body:JSON.stringify({approved,note:approved?'Evidence checked':'Not a duplicate'})}).then(r=>r.json());setRes(x=>({...x,[id]:r}));load();onChange()}
   return html`<section><h2>Approval queue <span class="g">(support lead)</span></h2>
-    ${!rows.length&&html`<p class="g">Nothing waiting. Refunds above ₹5,000 appear here.</p>`}
+    <div class="row" style="margin-bottom:8px"><input type="password" placeholder="Support-lead token" value=${tok} onInput=${e=>saveTok(e.target.value)} style="flex:1;min-width:0;font:inherit;padding:6px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg)"/></div>
+    ${err&&html`<p class="g" style="color:var(--no)">${err}</p>`}
+    ${!err&&tok&&!rows.length&&html`<p class="g">Nothing waiting. Refunds above ₹5,000 appear here.</p>`}
+    ${!tok&&html`<p class="g">Enter the support-lead token (ADMIN_TOKEN) to see and decide approvals.</p>`}
     ${rows.map(a=>html`<div class="ap" key=${a.id}><b>#${a.id}</b> · ${a.customer_id} · ${a.action.tool} ₹${a.action.args.amount} on ${a.action.args.payment_id}
       <pre>${a.evidence}</pre><div class="row"><button class="p" onClick=${()=>decide(a.id,true)}>Approve</button><button onClick=${()=>decide(a.id,false)}>Reject</button></div></div>`)}
     ${Object.entries(res).map(([id,r])=>html`<div class="ap" key=${'r'+id}><b>#${id} resumed</b><div class="g">Reply sent to the customer:</div>${r.reply}</div>`)}</section>`}

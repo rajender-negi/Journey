@@ -98,3 +98,16 @@ def test_card_numbers_are_masked():
 def test_output_guardrail_flags_unsupported_promises():
     assert not guardrails.check_output("Your refund is guaranteed within 24 hours.")["ok"]
     assert guardrails.check_output("It reaches your card in 5 to 7 business days.")["ok"]
+
+
+def test_approval_queue_is_closed_without_the_lead_token(monkeypatch):
+    from fastapi.testclient import TestClient
+    from refund_agent.api import api
+    c = TestClient(api)                                        # no `with`: skips the lifespan, these routes need only the database
+    monkeypatch.delenv("ADMIN_TOKEN", raising=False)
+    assert c.get("/api/approvals").status_code == 503          # secure by default
+    monkeypatch.setenv("ADMIN_TOKEN", "s3cret-token")
+    assert c.get("/api/approvals").status_code == 401
+    assert c.get("/api/approvals", headers={"X-Admin-Token": "wrong"}).status_code == 401
+    assert c.get("/api/approvals", headers={"X-Admin-Token": "s3cret-token"}).status_code == 200
+    assert c.post("/api/approvals/1", json={"approved": True}).status_code == 401

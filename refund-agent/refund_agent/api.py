@@ -2,11 +2,13 @@
 
     uvicorn refund_agent.api:api --port 8000
 """
+import hmac
 import json
+import os
 import pathlib
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException
+from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sse_starlette.sse import EventSourceResponse
@@ -25,6 +27,15 @@ async def lifespan(_):
 
 
 api = FastAPI(title="Refund agent", lifespan=lifespan)
+
+
+def lead_only(x_admin_token: str = Header(default="")):
+    """The approval queue belongs to the support lead. Secure by default: with no ADMIN_TOKEN set, it stays closed."""
+    token = os.getenv("ADMIN_TOKEN", "")
+    if not token:
+        raise HTTPException(503, "Set ADMIN_TOKEN to open the approval queue.")
+    if not hmac.compare_digest(x_admin_token, token):
+        raise HTTPException(401, "Support-lead token required.")
 
 
 class Chat(BaseModel):
@@ -67,13 +78,13 @@ async def chat(body: Chat):
     return EventSourceResponse(events())
 
 
-@api.get("/api/approvals")
+@api.get("/api/approvals", dependencies=[Depends(lead_only)])
 def approvals(status: str = "pending"):
     return db.q("SELECT id, thread_id, customer_id, action, evidence, status, decided_by, note, created_at::text AS created_at "
                 "FROM approvals WHERE status = %s ORDER BY id", status)
 
 
-@api.post("/api/approvals/{approval_id}")
+@api.post("/api/approvals/{approval_id}", dependencies=[Depends(lead_only)])
 async def decide(approval_id: int, d: Decision):
     a = db.one("SELECT thread_id, status FROM approvals WHERE id = %s", approval_id)
     if not a:
@@ -83,7 +94,7 @@ async def decide(approval_id: int, d: Decision):
     return await run.resume(a["thread_id"], d.approved, d.by, d.note)
 
 
-@api.post("/api/webhook/dispute")
+@api.post("/api/webhook/dispute", dependencies=[Depends(lead_only)])
 async def dispute(d: Dispute):
     """Event-driven trigger: the payment provider reports a dispute and a run starts by itself."""
     o = db.one("SELECT customer_id FROM orders WHERE id = %s", d.order_id)
